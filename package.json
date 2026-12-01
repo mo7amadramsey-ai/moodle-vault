@@ -1,10 +1,35 @@
 {
   "name": "moodle-vault",
-  "version": "0.1.0",
-  "description": "Moodle offline downloader for Windows",
+  "version": "0.2.0",
+  "description": "Almulzim (المُلزم) for Windows: study discipline + Moodle offline library",
   "main": "main.js",
-  "scripts": { "start": "electron .", "dist": "electron-builder --win portable nsis --publish never" },
-  "dependencies": { "cheerio": "^1.0.0" },
-  "devDependencies": { "electron": "^31.0.0", "electron-builder": "^24.13.3" },
-  "build": { "appId": "com.alkhayl.moodlevault", "productName": "MoodleVault", "win": { "target": ["nsis", "portable"] }, "files": ["**/*", "!dist/**"] }
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --publish never",
+    "test": "node --test test/lock.test.js test/crawler.test.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.alkhayl.moodlevault",
+    "productName": "MoodleVault",
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "files": [
+      "**/*",
+      "!dist/**",
+      "!test/**",
+      "!docs/**",
+      "!*.md"
+    ]
+  }
 }

@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: npm install
+      - run: npm test
       - run: npx electron-builder --win portable nsis --publish never
       # publish the exe as a public release with a direct download link
       - uses: softprops/action-gh-release@v2
