@@ -14,6 +14,8 @@ function normalize(input) {
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   return u.replace(/\/(login|my|course)(\/.*)?$/, '').replace(/\/+$/, '');
 }
+// true only if p is root itself or inside it (a plain startsWith would also match sibling folders)
+const inside = (root, p) => { const r = path.relative(root, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 const libRoot = () => { const c = loadCfg(); return c.domain ? path.join(ROOT(), new URL(c.domain).hostname) : ROOT(); };
 
 // opens Moodle in an app window; resolves true once the user is logged in
@@ -59,9 +61,9 @@ ipcMain.handle('begin', (_, domain) => { const base = normalize(domain); fs.writ
 ipcMain.handle('resume', () => { const c = loadCfg(); if (c.domain) start(c.domain); });
 ipcMain.handle('ls', (_, rel) => {
   const root = libRoot(); const dir = path.resolve(root, rel || '');
-  if (!dir.startsWith(root) || !fs.existsSync(dir)) return [];
+  if (!inside(root, dir) || !fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true })
     .filter(d => !d.name.startsWith('.') && d.name !== 'manifest.json')
     .map(d => ({ name: d.name, dir: d.isDirectory(), rel: path.join(rel || '', d.name) }));
 });
-ipcMain.handle('open', (_, rel) => { const p = path.resolve(libRoot(), rel); if (p.startsWith(libRoot())) return shell.openPath(p); });
+ipcMain.handle('open', (_, rel) => { const p = path.resolve(libRoot(), rel); if (inside(libRoot(), p)) return shell.openPath(p); });

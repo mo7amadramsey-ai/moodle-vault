@@ -8,7 +8,12 @@ const { EventEmitter } = require('events');
 const cheerio = require('cheerio');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const safe = s => (s || 'untitled').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'untitled';
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+const safe = s => {
+  let t = (s || 'untitled').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '');
+  if (!t) t = 'untitled';
+  return RESERVED.test(t) ? '_' + t : t;
+};
 const safeFile = n => { const e = path.extname(n).slice(0, 10); return safe(path.basename(n, e)).slice(0, 70) + e; };
 const sha = s => crypto.createHash('sha1').update(s).digest('hex');
 // activity types we crawl (quiz/chat/etc. are skipped on purpose)
@@ -29,6 +34,7 @@ class Crawler extends EventEmitter {
     fs.mkdirSync(this.root, { recursive: true });
     this.mf = path.join(this.root, 'manifest.json');
     this.items = fs.existsSync(this.mf) ? JSON.parse(fs.readFileSync(this.mf, 'utf8')) : {};
+    this.taken = new Set(Object.values(this.items).map(r => r.file));
     this.queue = []; this.queued = new Set(); this.links = {};
     this.stats = { found: 0, done: 0, failed: 0 };
     this.scanning = false; this.stopped = false;
@@ -178,8 +184,13 @@ class Crawler extends EventEmitter {
         if (res.status === 416) { fs.rmSync(part, { force: true }); continue; }
         if (!res.ok) { const e = new Error('HTTP ' + res.status); e.fatal = res.status < 500; throw e; }
         if ((res.headers.get('content-type') || '').includes('text/html')) { const e = new Error('html'); e.fatal = true; throw e; }
-        const rel = path.join(t.dir, safeFile(t.name || fileName(res)));
+        const base = path.join(t.dir, safeFile(t.name || fileName(res)));
         await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(part, { flags: res.status === 206 ? 'a' : 'w' }));
+        // same name from a different url: add a short hash instead of overwriting
+        let rel = base;
+        const mine = this.items[t.url] && this.items[t.url].file;
+        if (rel !== mine && this.taken.has(rel)) { const e = path.extname(rel); rel = rel.slice(0, rel.length - e.length) + '-' + sha(t.url).slice(0, 6) + e; }
+        this.taken.add(rel);
         const dest = path.join(this.root, rel);
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.renameSync(part, dest);
