@@ -2,6 +2,8 @@ name: Build Windows
 on:
   push: { branches: [main] }
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -11,5 +13,9 @@ jobs:
         with: { node-version: 20 }
       - run: npm install
       - run: npx electron-builder --win portable nsis --publish never
-      - uses: actions/upload-artifact@v4
-        with: { name: MoodleVault-win, path: dist/*.exe }
+      # publish the exe as a public release with a direct download link
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: MoodleVault (latest)
+          files: dist/*.exe
