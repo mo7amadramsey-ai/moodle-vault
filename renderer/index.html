@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+<link rel="stylesheet" href="style.css"><title>MoodleVault</title></head><body>
+<section id="welcome" class="screen on"><h1>أهلاً بك 👋</h1><p>سأحمّل لك كل محتوى منصة المودل ليعمل بدون إنترنت.</p><button id="go">ابدأ</button></section>
+<section id="domain" class="screen"><h2>أدخل دومين المودل</h2><input id="dom" dir="ltr" placeholder="moodle.example.edu"><button id="login">تسجيل الدخول</button></section>
+<section id="progress" class="screen"><h2 id="st">جارٍ التحضير…</h2><div class="bar"><i id="fill"></i></div><p id="cnt"></p><small id="cur"></small><button id="lib" class="ghost">فتح المكتبة</button></section>
+<section id="library" class="screen"><button id="back" class="ghost">رجوع</button><h2 id="path"></h2><ul id="list"></ul></section>
+<script src="renderer.js"></script></body></html>
