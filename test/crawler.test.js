@@ -25,7 +25,7 @@ test('same-named files are both kept, names are Windows-safe, links are recorded
   const srv = fakeMoodle(); await new Promise(r => srv.listen(0, r));
   const base = 'http://127.0.0.1:' + srv.address().port, root = fs.mkdtempSync(path.join(os.tmpdir(), 'mv-'));
   try {
-    const ok = await new Crawler({ fetch: (u, o) => fetch(u, o) }, base, root).run();
+    const { ok } = await new Crawler({ fetch: (u, o) => fetch(u, o) }, base, root).run();
     assert.equal(ok, true);
     const all = []; (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : all.push(p); } })(root);
     const pdfs = all.filter(f => f.endsWith('.pdf')).map(f => fs.readFileSync(f, 'utf8')).sort();

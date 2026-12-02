@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
 <link rel="stylesheet" href="style.css"><title>المُلزم</title></head><body>
 <div id="app">
 <aside id="nav">
@@ -12,60 +12,64 @@
     <button data-tab="follow"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>المتابعة</button>
     <button data-tab="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>المزيد</button>
   </nav>
+  <div id="syncBox"></div>
   <div id="pill" class="pill hidden"><span>🔒 جلسة قفل</span><b id="pt"></b></div>
 </aside>
 <main>
   <header><h1 id="title"></h1><button class="ghost" disabled>المرشد الذكي · قريباً</button></header>
 
   <section id="today" class="view">
-    <div id="cta" class="card hidden"><h2>ابدأ بربط مودل</h2><p>اربط منصة جامعتك مرة واحدة وسيجلب المُلزم موادك كلها لتعمل بدون إنترنت.</p><button id="ctaGo">ربط مودل</button></div>
-    <div id="lockCard" class="card">
-      <div id="lockIdle">
-        <h2>القفل الدراسي</h2>
-        <div id="types" class="seg"></div>
-        <label class="row">المدة بالدقائق <input id="mins" type="number" min="1" value="60" dir="ltr"></label>
-        <p id="capNote" class="muted"></p>
-        <button id="startLock">ابدأ الجلسة</button>
-        <p class="muted small">يمنع القفل الخروج من التطبيق ويبقيه أمامك، وتبقى المواد متاحة داخله. لا يمكن تقصير الجلسة بعد بدئها. حدّ ويندوز: لا يمكن منع Ctrl+Alt+Del.</p>
-      </div>
-      <div id="lockRun" class="hidden">
-        <h2>جلسة دراسة جارية</h2>
-        <div id="clock" dir="ltr">00:00</div>
-        <div class="bar"><i id="fill"></i></div>
-        <div id="ext" class="seg"></div>
-        <p id="extNote" class="muted small"></p>
-        <button id="toMaterials" class="ghost">فتح المواد</button>
-      </div>
+    <div id="lockRun" class="card hidden">
+      <h2>جلسة دراسة جارية</h2>
+      <div id="clock" dir="ltr">00:00</div>
+      <div class="bar"><i id="fill"></i></div>
+      <div id="ext" class="seg"></div>
+      <p id="extNote" class="muted small"></p>
+      <button id="toMaterials" class="ghost">فتح المواد</button>
     </div>
-    <div class="grid2"><div class="card stat"><b id="sCourses">0</b><span>مقرر</span></div><div class="card stat"><b id="sFiles">0</b><span>ملف محمّل</span></div></div>
+    <div id="todayBody"></div>
   </section>
 
-  <section id="plan" class="view"><div class="card empty"><h2>الخطة</h2><p>تُبنى الخطة من الفيديوهات والواجبات والاختبارات فقط، بمدد الفيديو الحقيقية. تحتاج أولاً أن يقرأ الزاحف مواعيد التسليم ومدد الفيديو، وهذه المرحلة التالية.</p></div></section>
+  <section id="plan" class="view"><div id="planBody"></div></section>
 
-  <section id="materials" class="view"><div class="crumb"><button id="back" class="ghost">رجوع</button><h2 id="path"></h2></div><ul id="list"></ul></section>
+  <section id="materials" class="view"><div id="matBody"></div></section>
 
   <section id="follow" class="view"><div class="card empty"><h2>المتابعة</h2><p>التقدّم ومؤشر الفهم يُحسبان من أدائك في الاختبارات لا من المشاهدة. تأتي مع المراجعة والاختبارات.</p></div></section>
 
   <section id="more" class="view">
     <div id="moreList">
       <button class="item" data-more="moodle"><b>مودل</b><span>الربط والمزامنة</span></button>
-      <button class="item" data-more="settings"><b>الإعدادات</b><span>المظهر</span></button>
+      <button class="item" data-more="settings"><b>الإعدادات</b><span>المظهر والدراسة</span></button>
+      <button class="item" data-more="lockPanel"><b>القفل الدراسي (تجريبي)</b><span>غير مفعّل افتراضياً — الوضع الصارم على الكمبيوتر مؤجَّل</span></button>
       <p class="muted small">قريباً: التقويم، التنزيلات، يوتيوب، دفتر المحاضرات، الإحصاءات، النسخ الاحتياطي، الخصوصية.</p>
     </div>
     <div id="moodle" class="card hidden">
       <button class="ghost back">رجوع</button>
       <h2>مودل</h2>
       <label class="row">دومين المنصة <input id="dom" dir="ltr" placeholder="moodle.example.edu"></label>
-      <button id="connect">تسجيل الدخول وبدء المزامنة</button>
+      <button id="connect">تسجيل الدخول وبدء المزامنة</button> <button id="syncNow" class="ghost">مزامنة الآن</button>
       <h3 id="st"></h3><div class="bar"><i id="pfill"></i></div><p id="cnt" class="muted"></p><small id="cur" class="muted"></small>
     </div>
     <div id="settings" class="card hidden">
       <button class="ghost back">رجوع</button>
       <h2>المظهر</h2>
       <div id="themes" class="seg"><button data-theme="auto">تلقائي</button><button data-theme="dark">داكن</button><button data-theme="light">فاتح</button></div>
+      <h2>الدراسة</h2><div id="studySet"></div>
+    </div>
+    <div id="lockPanel" class="card hidden">
+      <button class="ghost back">رجوع</button>
+      <div id="lockIdle">
+        <h2>القفل الدراسي (تجريبي)</h2>
+        <div id="types" class="seg"></div>
+        <label class="row">المدة بالدقائق <input id="mins" type="number" min="1" value="60" dir="ltr"></label>
+        <p id="capNote" class="muted"></p>
+        <button id="startLock">ابدأ الجلسة</button>
+        <p class="muted small">يمنع القفل الخروج من التطبيق ويبقيه أمامك، وتبقى المواد متاحة داخله. لا يمكن تقصير الجلسة بعد بدئها. حدّ ويندوز: لا يمكن منع Ctrl+Alt+Del. الوضع الصارم الكامل على الكمبيوتر قرار مؤجَّل.</p>
+      </div>
     </div>
   </section>
 </main>
 </div>
+<dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><textarea id="dv" rows="3"></textarea><menu><button value="ok">حفظ</button><button value="cancel" class="ghost">إلغاء</button></menu></form></dialog>
 <div id="toast" class="hidden"></div>
 <script src="renderer.js"></script></body></html>

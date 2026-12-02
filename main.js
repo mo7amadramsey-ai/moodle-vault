@@ -4,11 +4,12 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { Crawler } = require('./crawler');
 const Lock = require('./lock');
+const { Store } = require('./lib/store');
 
 const ROOT = () => path.join(app.getPath('documents'), 'MoodleVault');
 const CFG = () => path.join(app.getPath('userData'), 'config.json');
 const loadCfg = () => { try { return JSON.parse(fs.readFileSync(CFG(), 'utf8')); } catch { return {}; } };
-let win, running = false, needsRetry = false;
+let win, store = null, running = false, needsRetry = false, lastProgress = null;
 const send = (ch, d) => win && !win.isDestroyed() && win.webContents.send(ch, d);
 
 function normalize(input) {
@@ -18,7 +19,9 @@ function normalize(input) {
 }
 // true only if p is root itself or inside it (a plain startsWith would also match sibling folders)
 const inside = (root, p) => { const r = path.relative(root, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
-const libRoot = () => { const c = loadCfg(); return c.domain ? path.join(ROOT(), new URL(c.domain).hostname) : ROOT(); };
+const hostDir = base => path.join(ROOT(), new URL(base).hostname);
+function openStore() { const c = loadCfg(); store = c.domain ? new Store(hostDir(c.domain)) : null; }
+const snapshot = () => store ? store.state({ syncing: running, progress: lastProgress }) : null;
 
 
 // ---- study lock: state lives here in the main process, so reloading the page never ends it ----
@@ -74,19 +77,22 @@ function login(base) {
 
 async function start(base) {
   if (running) return;
-  running = true; needsRetry = false;
-  const crawler = new Crawler(session.fromPartition('persist:moodle'), base, ROOT());
-  crawler.on('progress', p => send('progress', p));
+  running = true; needsRetry = false; lastProgress = null;
+  if (!store) openStore();
+  send('state', snapshot());
+  const crawler = new Crawler(session.fromPartition('persist:moodle'), base, hostDir(base));
+  crawler.on('progress', p => { lastProgress = p; send('progress', p); });
   try {
-    const ok = await crawler.run();
+    const { ok, tree } = await crawler.run();
+    store.mergeFresh(tree); // content layer only: your edits live in study.json and are never touched
     needsRetry = !ok;
-    send('done', { ok });
   } catch (e) {
     running = false;
     if (e.message === 'LOGIN') { if (await login(base)) return start(base); send('error', 'لم يكتمل تسجيل الدخول'); return; }
     needsRetry = true; send('error', e.message);
   }
-  running = false;
+  running = false; lastProgress = null;
+  send('state', snapshot());
 }
 
 app.whenReady().then(() => {
@@ -103,34 +109,30 @@ app.whenReady().then(() => {
     try { const s = Lock.restore(JSON.parse(fs.readFileSync(LOCKF(), 'utf8'))); if (s) beginLock(s); else dropLockFile(); }
     catch { dropLockFile(); }
   });
-  // retry automatically whenever the internet is back
+  // keep in sync: on launch, retry after failures every 20s, full refresh every 30 min, whenever the internet is available
+  openStore();
+  { const c = loadCfg(); if (c.domain && net.isOnline()) start(c.domain); }
   setInterval(() => { const c = loadCfg(); if (c.domain && !running && needsRetry && net.isOnline()) start(c.domain); }, 20000);
+  setInterval(() => { const c = loadCfg(); if (c.domain && !running && net.isOnline()) start(c.domain); }, 30 * 60000);
 });
 app.on('window-all-closed', () => app.quit());
 
 ipcMain.handle('cfg', () => loadCfg());
-ipcMain.handle('begin', (_, domain) => { const base = normalize(domain); fs.writeFileSync(CFG(), JSON.stringify({ domain: base })); start(base); });
-ipcMain.handle('resume', () => { const c = loadCfg(); if (c.domain) start(c.domain); });
-ipcMain.handle('ls', (_, rel) => {
-  const root = libRoot(); const dir = path.resolve(root, rel || '');
-  if (!inside(root, dir) || !fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { withFileTypes: true })
-    .filter(d => !d.name.startsWith('.') && d.name !== 'manifest.json')
-    .map(d => ({ name: d.name, dir: d.isDirectory(), rel: path.join(rel || '', d.name) }));
-});
-ipcMain.handle('open', (_, rel) => {
-  const root = libRoot(), p = path.resolve(root, rel);
-  if (!inside(root, p)) return;
-  if (!(lock && lock.active)) return shell.openPath(p);      // normal mode: system app
-  const ext = path.extname(p).slice(1).toLowerCase();
-  if (!VIEWABLE.has(ext)) return 'NOVIEW';                    // locked: only what can open inside the app
-  openViewer(p, ext);
-});
-ipcMain.handle('stats', () => {
-  const root = libRoot(); let courses = 0, files = 0;
-  try { courses = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('.')).length; } catch {}
-  try { files = Object.values(JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'))).filter(r => r.status === 'done').length; } catch {}
-  return { courses, files };
+ipcMain.handle('state', () => snapshot());
+ipcMain.handle('begin', (_, domain) => { const base = normalize(domain); fs.mkdirSync(path.dirname(CFG()), { recursive: true }); fs.writeFileSync(CFG(), JSON.stringify({ domain: base })); store = null; openStore(); start(base); return loadCfg(); });
+ipcMain.handle('sync', () => { const c = loadCfg(); if (c.domain) start(c.domain); });
+ipcMain.handle('act', (_, op) => { if (store) store.act(op); return snapshot(); });
+ipcMain.handle('open', (_, { local, url } = {}) => {
+  const locked = !!(lock && lock.active);
+  if (local && store) {
+    const p = path.resolve(store.dir, local);
+    if (!inside(path.resolve(store.dir), p)) return;
+    if (!locked) return shell.openPath(p);                       // normal mode: system app
+    const ext = path.extname(p).slice(1).toLowerCase();
+    if (!VIEWABLE.has(ext)) return 'NOVIEW';                      // locked: only what opens inside the app
+    return openViewer(p, ext);
+  }
+  if (url && /^https?:\/\//i.test(url)) return locked ? 'NOVIEW' : shell.openExternal(url);
 });
 ipcMain.handle('lock:meta', () => ({ caps: Lock.CAPS, steps: Lock.EXTEND_STEPS }));
 ipcMain.handle('lock:get', () => pub());
