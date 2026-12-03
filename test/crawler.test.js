@@ -7,7 +7,7 @@ function fakeMoodle() {
   return http.createServer((req, res) => {
     const u = req.url, html = b => { res.setHeader('content-type', 'text/html'); res.end(b); };
     if (u.startsWith('/my/courses')) return html('');
-    if (u.startsWith('/my/')) return html('<script>var c={"sesskey":"abc123"}</script>');
+    if (u.startsWith('/my/')) return html('<a href="/login/logout.php?sesskey=abc123">out</a><script>var c={"sesskey":"abc123"}</script>');
     if (u.startsWith('/lib/ajax/service.php')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify([{ data: { courses: [{ id: 7, fullname: 'Course. ' }] } }])); }
     if (u.startsWith('/course/view.php')) return html('<div id="region-main"><ul><li class="section"><span class="sectionname">Week 1.</span>' +
       '<a href="/mod/resource/view.php?id=11"><span class="instancename">A</span></a><a href="/mod/resource/view.php?id=12"><span class="instancename">B</span></a>' +
