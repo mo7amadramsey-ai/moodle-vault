@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url');
 const { Crawler } = require('./crawler');
 const Lock = require('./lock');
 const { Store } = require('./lib/store');
+const { netFetch } = require('./lib/netfetch');
 
 const ROOT = () => path.join(app.getPath('documents'), 'MoodleVault');
 const CFG = () => path.join(app.getPath('userData'), 'config.json');
@@ -63,15 +64,32 @@ function openViewer(p, ext) {
   v.loadURL(pathToFileURL(p).href);
 }
 
-// opens Moodle in an app window; resolves true once the user is logged in
+const partition = () => session.fromPartition('persist:moodle');
+const moodleFetch = () => ({ fetch: netFetch(partition()) }); // what the crawler uses (keeps the final URL and the session cookies)
+// true = logged in, false = Moodle answered but we are not logged in, null = no network / unreachable
+async function isLoggedIn(base) {
+  try {
+    const res = await moodleFetch().fetch(base + '/my/');
+    const html = await res.text();
+    return new URL(res.url).hostname === new URL(base).hostname && !/\/login\//.test(res.url) && /logout\.php/.test(html);
+  } catch { return null; }
+}
+
+// Opens the college's own sign-in page in an app window. We open /my/courses.php: Moodle (or its SSO) sends a
+// signed-out student to the right login page and, after sign-in, lands on the courses page by itself.
 function login(base) {
   return new Promise(resolve => {
-    const w = new BrowserWindow({ width: 1000, height: 760, parent: win, title: 'تسجيل الدخول', webPreferences: { partition: 'persist:moodle' } });
+    const host = new URL(base).hostname;
+    const w = new BrowserWindow({ width: 1000, height: 780, parent: win, title: 'تسجيل الدخول إلى المنصة', webPreferences: { partition: 'persist:moodle' } });
+    w.setMenuBarVisibility(false);
     let done = false;
-    const js = `(() => location.href.startsWith(${JSON.stringify(base)}) && !location.pathname.includes('/login/') && !!document.querySelector('a[href*="logout.php"],.usermenu,[data-region="usermenu"]'))()`;
-    const t = setInterval(async () => { try { if (await w.webContents.executeJavaScript(js)) { done = true; w.close(); } } catch {} }, 1500);
+    const js = `(() => location.hostname === ${JSON.stringify(host)} && !location.pathname.includes('/login/') && !!document.querySelector('a[href*="logout.php"],.usermenu,[data-region="usermenu"]'))()`;
+    const t = setInterval(async () => {
+      if (done) return;
+      try { if (await w.webContents.executeJavaScript(js)) { done = true; setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 1500); } } catch {}
+    }, 1000);
     w.on('closed', () => { clearInterval(t); resolve(done); });
-    w.loadURL(base + '/login/index.php');
+    w.loadURL(base + '/my/courses.php').catch(() => {});
   });
 }
 
@@ -80,15 +98,23 @@ async function start(base) {
   running = true; needsRetry = false; lastProgress = null;
   if (!store) openStore();
   send('state', snapshot());
-  const crawler = new Crawler(session.fromPartition('persist:moodle'), base, hostDir(base));
-  crawler.on('progress', p => { lastProgress = p; send('progress', p); });
+  const note = msg => { lastProgress = { found: 0, done: 0, failed: 0, msg }; send('progress', lastProgress); };
   try {
+    note('فحص تسجيل الدخول…');
+    let li = await isLoggedIn(base);
+    if (li === null) { running = false; needsRetry = true; send('error', 'تعذّر الوصول إلى المنصة. تحقق من الإنترنت أو من الدومين'); send('state', snapshot()); return; }
+    if (li === false) {
+      note('افتح نافذة تسجيل الدخول وسجّل دخولك…');
+      if (!(await login(base))) { running = false; send('error', 'لم يكتمل تسجيل الدخول'); send('state', snapshot()); return; }
+    }
+    const crawler = new Crawler(moodleFetch(), base, hostDir(base));
+    crawler.on('progress', p => { lastProgress = p; send('progress', p); });
     const { ok, tree } = await crawler.run();
     store.mergeFresh(tree); // content layer only: your edits live in study.json and are never touched
     needsRetry = !ok;
   } catch (e) {
     running = false;
-    if (e.message === 'LOGIN') { if (await login(base)) return start(base); send('error', 'لم يكتمل تسجيل الدخول'); return; }
+    if (e.message === 'LOGIN') { if (await login(base)) return start(base); send('error', 'لم يكتمل تسجيل الدخول'); send('state', snapshot()); return; }
     needsRetry = true; send('error', e.message);
   }
   running = false; lastProgress = null;

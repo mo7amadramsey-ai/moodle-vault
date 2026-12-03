@@ -21,7 +21,7 @@ const page = (b) => `<html><body><div id="region-main">${b}</div></body></html>`
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'); const p = u.pathname;
   const send = (code, body, type = 'text/html') => { res.writeHead(code, { 'content-type': type }); res.end(body); };
-  if (p === '/my/') return send(200, '<script>M.cfg={"sesskey":"abc123"}</script>');
+  if (p === '/my/') return send(200, '<a href="/login/logout.php?sesskey=abc123">out</a><script>M.cfg={"sesskey":"abc123"}</script>');
   if (p === '/lib/ajax/service.php') return send(200, JSON.stringify([{ data: { courses: [{ id: 2, fullname: 'Programming 1' }] } }]), 'application/json');
   if (p === '/course/view.php') return send(200, `<html><body>
     <li class="section" id="section-0"><h3 class="sectionname">General</h3><a href="/mod/page/view.php?id=12"><span class="instancename">Intro page <span>Page</span></span></a></li>

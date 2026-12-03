@@ -6,7 +6,8 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable nsis --publish never",
-    "test": "node --test test/lock.test.js test/crawler.test.js && node test/run.js && node test/ui.js"
+    "test": "node --test test/lock.test.js test/crawler.test.js && node test/run.js && node test/ui.js",
+    "test:electron": "electron --no-sandbox test/login.js && electron --no-sandbox test/smoke.js"
   },
   "dependencies": {
     "cheerio": "^1.0.0"

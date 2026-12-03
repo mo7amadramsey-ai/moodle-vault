@@ -58,7 +58,7 @@ class Crawler extends EventEmitter {
   async sesskey() {
     const res = await this.f(this.base + '/my/');
     const html = await res.text();
-    if (/\/login\//.test(res.url)) throw new Error('LOGIN');
+    if (/\/login\//.test(res.url) || !/logout\.php/.test(html)) throw new Error('LOGIN'); // not signed in (also covers SSO redirects and guest pages)
     const m = html.match(/"sesskey":"(\w+)"/);
     if (!m) throw new Error('sesskey not found');
     return m[1];
